@@ -1,0 +1,24 @@
+# RocketRide public keep-alive (free, no card, no new account).
+# Pings the public Render engine's /version every 10 minutes so the free
+# service does not sleep after 15 idle minutes.
+# NOTE: scheduled workflows only run from the DEFAULT branch (develop).
+# If this file moves off develop, the schedule stops.
+name: rocketride-public-keep-alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping public /version
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 https://rocketride-engine.onrender.com/version)
+          echo "HTTP $code"
+          test "$code" = "200"
