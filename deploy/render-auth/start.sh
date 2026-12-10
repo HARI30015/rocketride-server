@@ -29,4 +29,5 @@ cd /opt/rocketride
 ./engine ./ai/eaas.py --host=127.0.0.1 &
 
 # nginx in the foreground (tini is PID 1 and reaps children).
-exec nginx -c /tmp/nginx/nginx.conf -e /dev/stderr -g "daemon off;"
+# (No -e flag: Ubuntu's nginx 1.18 does not support it.)
+exec nginx -c /tmp/nginx/nginx.conf -g "daemon off;"
