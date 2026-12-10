@@ -11,6 +11,11 @@ if [ -z "${GATE_USER:-}" ] || [ -z "${GATE_PASSWORD:-}" ]; then
   exit 1
 fi
 
+# Render mounts /tmp fresh at runtime, so the dirs baked into the image
+# do not exist here — create them on every start.
+mkdir -p /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi \
+         /tmp/nginx/uwsgi /tmp/nginx/scgi
+
 # Password file for nginx basic auth (rebuilt on every container start,
 # so rotating the password is just a Render env change + redeploy).
 htpasswd -nbB "$GATE_USER" "$GATE_PASSWORD" > /tmp/nginx/.htpasswd
