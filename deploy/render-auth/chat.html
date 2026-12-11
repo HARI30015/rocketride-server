@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RocketRide Chat</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #101418; color: #e8edf2;
+         margin: 0; padding: 20px; max-width: 720px; margin-inline: auto; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  .sub { color: #9fb0c0; font-size: 14px; margin-bottom: 16px; }
+  #log { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .msg { padding: 12px 14px; border-radius: 12px; line-height: 1.5;
+         white-space: pre-wrap; word-break: break-word; }
+  .you { background: #1d3a2a; align-self: flex-end; max-width: 85%; }
+  .ai  { background: #1b2430; align-self: flex-start; max-width: 92%; }
+  .err { background: #3a1d1d; align-self: flex-start; max-width: 92%; }
+  form { display: flex; gap: 8px; }
+  textarea { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #33404f;
+             background: #161d26; color: #e8edf2; font-size: 16px; resize: vertical; }
+  button { padding: 12px 20px; border-radius: 12px; border: 0; cursor: pointer;
+           background: #2fbf71; color: #08130c; font-size: 16px; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: wait; }
+  #status { color: #9fb0c0; font-size: 13px; margin-top: 10px; min-height: 18px; }
+</style>
+</head>
+<body>
+<h1>RocketRide Chat</h1>
+<div class="sub">Gemini answering through your own RocketRide engine, behind your login.</div>
+<div id="log"></div>
+<form id="ask">
+  <textarea id="q" rows="2" placeholder="Ask anything…" required></textarea>
+  <button id="send" type="submit">Ask</button>
+</form>
+<div id="status"></div>
+
+<script src="/chat/rocketride.js"></script>
+<script>
+(function () {
+  // Gemini chat pipeline (same as rocketride-demo/gemini-chat.pipe).
+  // The API key stays on the server: ${ROCKETRIDE_GEMINI_KEY} is
+  // substituted by the engine from its own environment.
+  var PIPELINE = {"components":[{"config":{"hideForm":true,"mode":"Source","parameters":{},"type":"chat"},"id":"chat_1","provider":"chat","ui":{"formDataValid":true,"measured":{"height":66,"width":150},"nodeType":"default","position":{"x":20,"y":200}}},{"config":{"custom":{"apikey":"${ROCKETRIDE_GEMINI_KEY}","model":"models/gemini-3.5-flash-lite"},"parameters":{},"profile":"custom"},"id":"llm_gemini_1","input":[{"from":"chat_1","lane":"questions"}],"provider":"llm_gemini","ui":{"formDataValid":true,"measured":{"height":66,"width":150},"nodeType":"default","position":{"x":240,"y":200}}},{"config":{"laneName":"answers"},"id":"response_answers_1","input":[{"from":"llm_gemini_1","lane":"answers"}],"provider":"response_answers","ui":{"formDataValid":true,"measured":{"height":66,"width":150},"nodeType":"default","position":{"x":460,"y":200}}}],"project_id":"7f3a1c9e-2b4d-4e8a-9c1f-5d6e7a8b9c0d","version":1,"viewport":{"x":0,"y":0,"zoom":1}};
+
+  var log = document.getElementById("log");
+  var status = document.getElementById("status");
+  var form = document.getElementById("ask");
+  var box = document.getElementById("q");
+  var send = document.getElementById("send");
+  var client = null;
+  var token = null;
+
+  function add(cls, text) {
+    var d = document.createElement("div");
+    d.className = "msg " + cls;
+    d.textContent = text;
+    log.appendChild(d);
+    d.scrollIntoView({ behavior: "smooth", block: "end" });
+    return d;
+  }
+
+  async function ensureReady() {
+    if (client && token) return;
+    status.textContent = "Connecting to your engine…";
+    // Same host, standard secure port — through the login gate.
+    // (The engine's own page forces port 5565, which is why it is
+    // blank on Render; this page connects the right way.)
+    client = new window.RocketRide.RocketRideClient({
+      auth: "local",
+      uri: "wss://" + location.host + ":443"
+    });
+    await client.connect("local");
+    var started = await client.use({ pipeline: PIPELINE, useExisting: true });
+    token = started.token;
+    status.textContent = "Connected.";
+  }
+
+  form.addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    var text = box.value.trim();
+    if (!text) return;
+    box.value = "";
+    add("you", text);
+    send.disabled = true;
+    var thinking = add("ai", "Thinking…");
+    try {
+      await ensureReady();
+      status.textContent = "Gemini is answering…";
+      var question = new window.RocketRide.Question();
+      question.addQuestion(text);
+      var res = await client.chat({ token: token, question: question });
+      var answer = "";
+      if (res && Array.isArray(res.answers) && res.answers.length) {
+        answer = res.answers.join("\n\n");
+      } else if (res && typeof res === "string") {
+        answer = res;
+      } else {
+        answer = JSON.stringify(res);
+      }
+      thinking.textContent = answer;
+      status.textContent = "Done.";
+    } catch (err) {
+      thinking.className = "msg err";
+      thinking.textContent = "Could not get an answer: " +
+        (err && err.message ? err.message : String(err)) +
+        " — wait a few seconds and ask again.";
+      // Keep the connection; only force a fresh one if it dropped.
+      if (/connect|closed|websocket/i.test(thinking.textContent)) {
+        client = null;
+        token = null;
+      }
+      status.textContent = "";
+    } finally {
+      send.disabled = false;
+      box.focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>
