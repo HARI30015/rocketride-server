@@ -28,6 +28,10 @@ sed "s/__PORT__/${PORT}/g" /opt/render-auth/nginx.conf > /tmp/nginx/nginx.conf
 cd /opt/rocketride
 ./engine ./ai/eaas.py --host=127.0.0.1 &
 
+# Keep the chat pipeline warm so /chat answers in seconds.
+# (First pipeline start after a restart takes minutes on free CPU.)
+/opt/render-auth/venv/bin/python /opt/render-auth/warmup.py &
+
 # nginx in the foreground (tini is PID 1 and reaps children).
 # (No -e flag: Ubuntu's nginx 1.18 does not support it.)
 exec nginx -c /tmp/nginx/nginx.conf -g "daemon off;"
