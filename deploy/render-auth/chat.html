@@ -70,7 +70,7 @@
       uri: "wss://" + location.host + ":443"
     });
     await client.connect("local");
-    var started = await client.use({ pipeline: PIPELINE });
+    var started = await client.use({ pipeline: PIPELINE, useExisting: true });
     token = started.token;
     status.textContent = "Connected.";
   }
@@ -104,9 +104,11 @@
       thinking.textContent = "Could not get an answer: " +
         (err && err.message ? err.message : String(err)) +
         " — wait a few seconds and ask again.";
-      // Force a fresh connection next time.
-      client = null;
-      token = null;
+      // Keep the connection; only force a fresh one if it dropped.
+      if (/connect|closed|websocket/i.test(thinking.textContent)) {
+        client = null;
+        token = null;
+      }
       status.textContent = "";
     } finally {
       send.disabled = false;
