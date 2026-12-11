@@ -61,18 +61,29 @@
 
   async function ensureReady() {
     if (client && token) return;
-    status.textContent = "Connecting to your engine…";
-    // Same host, standard secure port — through the login gate.
-    // (The engine's own page forces port 5565, which is why it is
-    // blank on Render; this page connects the right way.)
-    client = new window.RocketRide.RocketRideClient({
-      auth: "local",
-      uri: "wss://" + location.host + ":443"
-    });
-    await client.connect("local");
-    var started = await client.use({ pipeline: PIPELINE, useExisting: true });
-    token = started.token;
-    status.textContent = "Connected.";
+    var startedAt = Date.now();
+    var timer = setInterval(function () {
+      var secs = Math.round((Date.now() - startedAt) / 1000);
+      status.textContent = "Starting your engine pipeline… " + secs +
+        "s (first start after a restart installs parts and can take " +
+        "3–5 minutes — keep this tab open, do not refresh)";
+    }, 1000);
+    try {
+      // Same host, standard secure port — through the login gate.
+      // (The engine's own page forces port 5565, which is why it is
+      // blank on Render; this page connects the right way.)
+      client = new window.RocketRide.RocketRideClient({
+        auth: "local",
+        uri: "wss://" + location.host + ":443",
+        requestTimeout: 600000
+      });
+      await client.connect("local");
+      var started = await client.use({ pipeline: PIPELINE, useExisting: true });
+      token = started.token;
+      status.textContent = "Connected.";
+    } finally {
+      clearInterval(timer);
+    }
   }
 
   form.addEventListener("submit", async function (ev) {
@@ -84,11 +95,26 @@
     send.disabled = true;
     var thinking = add("ai", "Thinking…");
     try {
-      await ensureReady();
-      status.textContent = "Gemini is answering…";
-      var question = new window.RocketRide.Question();
-      question.addQuestion(text);
-      var res = await client.chat({ token: token, question: question });
+      var res = null;
+      var lastErr = null;
+      for (var attempt = 1; attempt <= 3 && !res; attempt++) {
+        try {
+          await ensureReady();
+          status.textContent = "Gemini is answering…";
+          var question = new window.RocketRide.Question();
+          question.addQuestion(text);
+          res = await client.chat({ token: token, question: question });
+        } catch (err) {
+          lastErr = err;
+          client = null;
+          token = null;
+          if (attempt < 3) {
+            status.textContent = "Retrying automatically (" + attempt + "/3)…";
+            await new Promise(function (r) { setTimeout(r, 5000); });
+          }
+        }
+      }
+      if (!res) throw lastErr || new Error("No answer");
       var answer = "";
       if (res && Array.isArray(res.answers) && res.answers.length) {
         answer = res.answers.join("\n\n");
