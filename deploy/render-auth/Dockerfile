@@ -15,6 +15,8 @@ RUN apt-get update \
 # replaced with Render's $PORT by start.sh (Render sets $PORT itself).
 COPY deploy/render-auth/nginx.conf /opt/render-auth/nginx.conf
 COPY deploy/render-auth/start.sh /opt/render-auth/start.sh
+COPY deploy/render-auth/chat.html /opt/render-auth/chat.html
+COPY deploy/render-auth/rocketride.js /opt/render-auth/rocketride.js
 RUN chmod +x /opt/render-auth/start.sh \
     && mkdir -p /tmp/nginx/client-body /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi \
     && chown -R rocketride:rocketride /opt/render-auth /tmp/nginx
