@@ -69,6 +69,7 @@
       auth: "local",
       uri: "wss://" + location.host + ":443"
     });
+    await client.connect("local");
     var started = await client.use({ pipeline: PIPELINE });
     token = started.token;
     status.textContent = "Connected.";
